@@ -216,7 +216,7 @@ class FindReplaceInTextFX:
         with open(ttg_node_file, newline='') as ttg:
             file_data = ttg.read()
 
-        new = ttg_setup_replace(file_data, find, replace)
+        new, _ = ttg_setup_replace(file_data, find, replace)
 
         with open(ttg_node_file, 'w') as ttg:
             ttg.write(new)
