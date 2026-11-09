@@ -255,6 +255,19 @@ class FindReplaceInTextFX:
         self._load_text_timeline_fx(segment, TEMP_SETUP)
         return True
 
+    def _warn_no_matches(self, find: str) -> None:
+        """Tell the user the find text was not found.
+
+        Args:
+            find: The text that was searched for.
+        """
+        PyFlameWindowMessage.error(
+            f'"{find}" was not found in any Text TimelineFX '
+            'within the selection.',
+            self._windows['parent'],
+            title='No matches!'
+        )
+
     def _on_ok_clicked(self) -> None:
         """Handle OK button press."""
         find = self._windows['main'].find
@@ -270,8 +283,14 @@ class FindReplaceInTextFX:
 
         self._windows['main'].close()
 
+        if not self._segments:
+            self._warn_no_matches(find)
+            return
+
         self._windows['progress'] = PyFlameWindowProgress(
             'Progress', len(self._segments))
+
+        segments_changed = 0
 
         for segment in self._segments:
             if self._windows['progress'].cancelled:
@@ -282,7 +301,8 @@ class FindReplaceInTextFX:
                 f'on {segment.name.get_value()} in '
                 f'{self._get_sequence_parent(segment).name.get_value()}')
 
-            self._process_segment(segment, find, replace)
+            if self._process_segment(segment, find, replace):
+                segments_changed += 1
 
             self._windows['progress'].set_progress_value(
                 self._segments.index(segment) + 1)
@@ -291,8 +311,12 @@ class FindReplaceInTextFX:
 
         if self._windows['progress'].cancelled:
             self._message('Cancelled!')
-        else:
-            self._message('Done!')
+            return
+
+        self._message('Done!')
+
+        if segments_changed == 0:
+            self._warn_no_matches(find)
 
     def _on_cancel_clicked(self) -> None:
         """Handle Cancel button press."""
