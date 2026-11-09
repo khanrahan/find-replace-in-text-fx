@@ -43,6 +43,7 @@ To Install:
 import flame
 
 from find_replace_in_text_fx_pyflame_window_progress import PyFlameWindowProgress
+from find_replace_in_text_fx_ttg import ttg_setup_replace
 from find_replace_in_text_fx_window_main import WindowMain
 
 TITLE = 'Find and Replace in Text TimelineFX'
@@ -124,11 +125,6 @@ class FindReplaceInTextFX:
                 flame.delete(timeline_fx)
 
     @staticmethod
-    def convert_to_ttg_text(string):
-        """Returns TTG style string"""
-        return ' '.join(str(ord(character)) for character in list(string))
-
-    @staticmethod
     def message(string):
         """Print to the shell window."""
         print(' '.join([MESSAGE_PREFIX, string]))
@@ -174,8 +170,7 @@ class FindReplaceInTextFX:
             with open(ttg_node_file, 'rU') as ttg:  # python2.7
                 file_data = ttg.read()
 
-        new = file_data.replace(self.convert_to_ttg_text(find),
-                                self.convert_to_ttg_text(replace))
+        new = ttg_setup_replace(file_data, find, replace)
 
         with open(ttg_node_file, 'w') as ttg:
             ttg.write(new)
