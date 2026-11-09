@@ -40,7 +40,12 @@ To Install:
 """
 
 
+from __future__ import annotations
+
+from typing import Any
+
 import flame
+from PySide6 import QtWidgets
 
 from find_replace_in_text_fx_pyflame_window_progress import PyFlameWindowProgress
 from find_replace_in_text_fx_ttg import ttg_setup_replace
@@ -56,65 +61,110 @@ TEMP_SETUP = '/var/tmp/find_and_replace_in_text_timelinefx_temp'
 
 
 class FindReplaceInTextFX:
-    """Find and replace some text within a Text timelineFX."""
+    """Find and replace text within Text TimelineFX effects.
 
-    def __init__(self, selection, **kwargs):
-        """Initialize!"""
-        self.selection = selection
-        self.target = kwargs['target']
+    Attributes:
+        _selection: The selected Flame objects.
+        _target: Either 'segments' or 'sequences'.
+        _segments: The segments with Text TimelineFX.
+        _windows: Dictionary containing references to all GUI windows.
+    """
 
-        self.message(TITLE_VERSION)
-        self.message(f'Script called from {__file__}')
+    def __init__(self, selection: tuple[object, ...], **kwargs: Any) -> None:
+        """Initialize FindReplaceInTextFX and show the main window.
 
-        self.segments = []
+        Args:
+            selection: Tuple of selected Flame objects.
+            **kwargs: Must contain target, either 'segments' or 'sequences'.
+        """
+        self._selection = selection
+        self._target = kwargs['target']
 
-        if self.target == 'segments':
-            self.filter_segments()
-        if self.target == 'sequences':
-            self.filter_sequences()
+        self._message(TITLE_VERSION)
+        self._message(f'Script called from {__file__}')
 
-        self.message(f'Found {len(self.segments)} segments with Text TimelineFX...')
+        self._segments = []
 
-        self.window = WindowMain(TITLE_VERSION)
-        self.window.signal_ok.connect(self.on_ok_clicked)
-        self.window.signal_cancel.connect(self.on_cancel_clicked)
-        self.window.show()
+        if self._target == 'segments':
+            self._filter_segments()
+        if self._target == 'sequences':
+            self._filter_sequences()
+
+        self._message(f'Found {len(self._segments)} segments with Text TimelineFX...')
+
+        # Windows
+        self._windows = {
+            'parent': self._get_flame_parent(),
+            'main': None,
+            'progress': None,
+        }
+        self._windows['main'] = WindowMain(TITLE_VERSION, self._windows['parent'])
+
+        # Window Signals
+        self._windows['main'].signal_ok.connect(self._on_ok_clicked)
+        self._windows['main'].signal_cancel.connect(self._on_cancel_clicked)
+
+        self._windows['main'].show()
 
     @staticmethod
-    def get_parent_sequence(child):
-        """Returns object of the container sequence for the given flame object."""
-        parents = []
+    def _message(string: str) -> None:
+        """Print message to shell window with prefix.
 
-        while child:
-            if isinstance(child, flame.PySequence):
-                break
+        Args:
+            string: Message string to print. The global MESSAGE_PREFIX is
+                prepended to the message.
+        """
+        print(' '.join([MESSAGE_PREFIX, string]))
+
+    @staticmethod
+    def _get_flame_parent() -> QtWidgets.QWidget | None:
+        """Get the Flame main window QtWidget for use as parent window.
+
+        Returns:
+            The Flame main window QtWidget if found, otherwise None and prints
+            a warning. QtWidgets accept None as a parent, so this is safe.
+        """
+        for widget in QtWidgets.QApplication.topLevelWidgets():
+            if widget.objectName() == 'CF Main Window':
+                return widget
+        FindReplaceInTextFX._message('Could not find Flame main window!')
+        return None
+
+    @staticmethod
+    def _get_sequence_parent(child: object) -> object:
+        """Get the sequence or clip containing the Flame object.
+
+        Args:
+            child: Flame object to find the parent sequence for.
+
+        Returns:
+            The parent PySequence or PyClip object.
+        """
+        while not isinstance(child, (flame.PyClip, flame.PySequence)):
             child = child.parent
-            parents.append(child)
-
-        parent_sequence = parents[-1]
-        return parent_sequence
+        return child
 
     @staticmethod
-    def save_text_timeline_fx(segment, setup_path):
+    def _save_text_timeline_fx(segment: flame.PySegment, setup_path: str) -> None:
         """Save out a TTG node setup."""
         for timeline_fx in segment.effects:
             if timeline_fx.type == 'Text':
                 timeline_fx.save_setup(setup_path)
 
     @staticmethod
-    def load_text_timeline_fx(segment, setup_path):
+    def _load_text_timeline_fx(segment: flame.PySegment, setup_path: str) -> None:
         """Load a TTG node setup to segment."""
         for timeline_fx in segment.effects:
             if timeline_fx.type == 'Text':
                 timeline_fx.load_setup(setup_path)
 
     @staticmethod
-    def add_timeline_fx(segment, effect_type):
+    def _add_timeline_fx(segment: flame.PySegment, effect_type: str) -> None:
         """Add Timeline FX of effect_type to segment."""
         segment.create_effect(effect_type)
 
     @staticmethod
-    def remove_timeline_fx(segment, effect_type):
+    def _remove_timeline_fx(segment: flame.PySegment, effect_type: str) -> None:
         """Remove Timeline FX of specified type from segment.
 
         You have to remove before you can load a setup.  The setup load will not
@@ -124,28 +174,23 @@ class FindReplaceInTextFX:
             if timeline_fx.type == effect_type:
                 flame.delete(timeline_fx)
 
-    @staticmethod
-    def message(string):
-        """Print to the shell window."""
-        print(' '.join([MESSAGE_PREFIX, string]))
+    def _filter_segments(self) -> None:
+        """Keep the selected segments that have Text TimelineFX.
 
-    def filter_segments(self):
-        """Needed to filter the selection results of a segment.
-
-        Flame API returns the segment or segments that are selected AND the timelineFX
-        on those segments.
+        Flame API returns the segment or segments that are selected AND the
+        timelineFX on those segments.
         """
-        for item in self.selection:
+        for item in self._selection:
             if isinstance(item, flame.PySegment):
                 # hidden segments cause crash
                 if not item.hidden.get_value():
                     for effect in item.effects:
                         if effect.type == 'Text':
-                            self.segments.append(item)
+                            self._segments.append(item)
 
-    def filter_sequences(self):
-        """Filter out just segments that have Text TimelineFX."""
-        for timeline in self.selection:
+    def _filter_sequences(self) -> None:
+        """Keep the segments in the sequences that have Text TimelineFX."""
+        for timeline in self._selection:
             for version in timeline.versions:
                 for track in version.tracks:
                     for segment in track.segments:
@@ -153,9 +198,10 @@ class FindReplaceInTextFX:
                         if not segment.hidden.get_value():
                             for effect in segment.effects:
                                 if effect.type == 'Text':
-                                    self.segments.append(segment)
+                                    self._segments.append(segment)
 
-    def find_and_write(self, ttg_node_file, find, replace):
+    @staticmethod
+    def _find_and_write(ttg_node_file: str, find: str, replace: str) -> None:
         """Find strings to replace and write out new file.
 
         Takes a path to a ttg setup and searches for a string and replaces
@@ -175,46 +221,49 @@ class FindReplaceInTextFX:
         with open(ttg_node_file, 'w') as ttg:
             ttg.write(new)
 
-    def process_segment(self, segment, find, replace):
+    def _process_segment(self, segment: flame.PySegment, find: str, replace: str) -> None:
         """Find and replace on a single segment object."""
-        self.save_text_timeline_fx(segment, TEMP_SETUP)
-        self.remove_timeline_fx(segment, 'Text')
-        self.add_timeline_fx(segment, 'Text')
-        self.find_and_write(TEMP_SETUP, find, replace)
-        self.load_text_timeline_fx(segment, TEMP_SETUP)
+        self._save_text_timeline_fx(segment, TEMP_SETUP)
+        self._remove_timeline_fx(segment, 'Text')
+        self._add_timeline_fx(segment, 'Text')
+        self._find_and_write(TEMP_SETUP, find, replace)
+        self._load_text_timeline_fx(segment, TEMP_SETUP)
 
-    def on_ok_clicked(self):
-        """Execute these when OK is pressed."""
-        self.window.close()
+    def _on_ok_clicked(self) -> None:
+        """Handle OK button press."""
+        find = self._windows['main'].find
+        replace = self._windows['main'].replace
 
-        self.progress_window = PyFlameWindowProgress(
-                'Progress', len(self.segments))
+        self._windows['main'].close()
 
-        for segment in self.segments:
-            if self.progress_window.cancelled:
+        self._windows['progress'] = PyFlameWindowProgress(
+            'Progress', len(self._segments))
+
+        for segment in self._segments:
+            if self._windows['progress'].cancelled:
                 break
 
-            self.progress_window.set_text(
-                    f'Replacing {self.window.find} with {self.window.replace} ' +
-                    f'on {segment.name.get_value()} in ' +
-                    f'{self.get_parent_sequence(segment).name.get_value()}')
+            self._windows['progress'].set_text(
+                f'Replacing {find} with {replace} '
+                f'on {segment.name.get_value()} in '
+                f'{self._get_sequence_parent(segment).name.get_value()}')
 
-            self.process_segment(segment, self.window.find, self.window.replace)
+            self._process_segment(segment, find, replace)
 
-            self.progress_window.set_progress_value(
-                    self.segments.index(segment) + 1)
+            self._windows['progress'].set_progress_value(
+                self._segments.index(segment) + 1)
 
-        self.progress_window.close()
+        self._windows['progress'].close()
 
-        if self.progress_window.cancelled:
-            self.message('Cancelled!')
+        if self._windows['progress'].cancelled:
+            self._message('Cancelled!')
         else:
-            self.message('Done!')
+            self._message('Done!')
 
-    def on_cancel_clicked(self):
-        """Close the main window."""
-        self.window.close()
-        self.message('Cancelled!')
+    def _on_cancel_clicked(self) -> None:
+        """Handle Cancel button press."""
+        self._windows['main'].close()
+        self._message('Cancelled!')
 
 
 def find_replace_segments(selection):
