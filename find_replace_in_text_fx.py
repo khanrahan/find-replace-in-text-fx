@@ -205,31 +205,55 @@ class FindReplaceInTextFX:
                                     self._segments.append(segment)
 
     @staticmethod
-    def _find_and_write(ttg_node_file: str, find: str, replace: str) -> None:
-        """Find strings to replace and write out new file.
+    def _read_setup(setup_path: str) -> str:
+        """Return the contents of a saved TTG node setup.
 
-        Takes a path to a ttg setup and searches for a string and replaces
-        it.
+        Args:
+            setup_path: Path of the setup without the .ttg_node extension.
         """
-        ttg_node_file += '.ttg_node'  # append extension
+        with open(setup_path + '.ttg_node', newline='') as ttg:
+            return ttg.read()
 
-        with open(ttg_node_file, newline='') as ttg:
-            file_data = ttg.read()
+    @staticmethod
+    def _write_setup(setup_path: str, setup: str) -> None:
+        """Write the contents of a TTG node setup.
 
-        new, _ = ttg_setup_replace(file_data, find, replace)
-
-        with open(ttg_node_file, 'w') as ttg:
-            ttg.write(new)
+        Args:
+            setup_path: Path of the setup without the .ttg_node extension.
+            setup: The new contents of the setup.
+        """
+        with open(setup_path + '.ttg_node', 'w', newline='') as ttg:
+            ttg.write(setup)
 
     def _process_segment(
             self, segment: flame.PySegment, find: str, replace: str
-    ) -> None:
-        """Find and replace on a single segment object."""
+    ) -> bool:
+        """Find and replace in the Text TimelineFX on a single segment.
+
+        The new setup is written before the Text TimelineFX is removed, so a
+        failure there leaves the segment as it was. A segment the find text
+        is not in is left alone.
+
+        Args:
+            segment: Flame PySegment object to process.
+            find: Text to search for.
+            replace: Text to replace the found text with.
+
+        Returns:
+            True if the segment was changed, False otherwise.
+        """
         self._save_text_timeline_fx(segment, TEMP_SETUP)
+        new_setup, changed = ttg_setup_replace(
+            self._read_setup(TEMP_SETUP), find, replace)
+
+        if not changed:
+            return False
+
+        self._write_setup(TEMP_SETUP, new_setup)
         self._remove_timeline_fx(segment, 'Text')
         self._add_timeline_fx(segment, 'Text')
-        self._find_and_write(TEMP_SETUP, find, replace)
         self._load_text_timeline_fx(segment, TEMP_SETUP)
+        return True
 
     def _on_ok_clicked(self) -> None:
         """Handle OK button press."""
