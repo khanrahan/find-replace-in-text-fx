@@ -46,6 +46,7 @@ To Install:
 from __future__ import annotations
 
 import tempfile
+from collections.abc import Generator, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -68,31 +69,21 @@ class FindReplaceInTextFX:
     """Find and replace text within Text TimelineFX effects.
 
     Attributes:
-        _selection: The selected Flame objects.
-        _target: Either 'segments' or 'sequences'.
         _segments: The segments with Text TimelineFX.
         _windows: Dictionary containing references to all GUI windows.
     """
 
-    def __init__(self, selection: tuple[object, ...], **kwargs: Any) -> None:
+    def __init__(self, segments: Iterable[flame.PySegment]) -> None:
         """Initialize FindReplaceInTextFX and show the main window.
 
         Args:
-            selection: Tuple of selected Flame objects.
-            **kwargs: Must contain target, either 'segments' or 'sequences'.
+            segments: Iterable of Flame PySegment objects that have Text
+                TimelineFX. It is read once, here.
         """
-        self._selection = selection
-        self._target = kwargs['target']
-
         self._message(TITLE_VERSION)
         self._message(f'Script called from {__file__}')
 
-        self._segments = []
-
-        if self._target == 'segments':
-            self._filter_segments()
-        if self._target == 'sequences':
-            self._filter_sequences()
+        self._segments = list(segments)
 
         self._message(
             f'Found {len(self._segments)} segments with Text TimelineFX...')
@@ -178,31 +169,6 @@ class FindReplaceInTextFX:
         for timeline_fx in segment.effects:
             if timeline_fx.type == effect_type:
                 flame.delete(timeline_fx)
-
-    def _filter_segments(self) -> None:
-        """Keep the selected segments that have Text TimelineFX.
-
-        Flame API returns the segment or segments that are selected AND the
-        timelineFX on those segments.
-        """
-        for item in self._selection:
-            # hidden segments cause crash
-            if isinstance(item, flame.PySegment) and not item.hidden.get_value():
-                for effect in item.effects:
-                    if effect.type == 'Text':
-                        self._segments.append(item)
-
-    def _filter_sequences(self) -> None:
-        """Keep the segments in the sequences that have Text TimelineFX."""
-        for timeline in self._selection:
-            for version in timeline.versions:
-                for track in version.tracks:
-                    for segment in track.segments:
-                        # hidden segments cause crash
-                        if not segment.hidden.get_value():
-                            for effect in segment.effects:
-                                if effect.type == 'Text':
-                                    self._segments.append(segment)
 
     @staticmethod
     def _read_setup(setup_path: str) -> str:
@@ -327,51 +293,151 @@ class FindReplaceInTextFX:
         self._message('Cancelled!')
 
 
+def _has_text_fx(segment: flame.PySegment) -> bool:
+    """Return True if the segment is not hidden and has a Text TimelineFX.
+
+    Hidden segments are skipped because they crash Flame.
+    """
+    return (
+        # hidden segments cause crash
+        not segment.hidden.get_value()
+        and any(effect.type == 'Text' for effect in segment.effects)
+    )
+
+
+def _filter_segments(
+        selection: tuple[object, ...]
+) -> Generator[flame.PySegment, None, None]:
+    """Filter segments from selection that have Text TimelineFX effects.
+
+    This is needed because the Flame API returns both the segment objects AND
+    the timelineFX objects when segments are selected.
+
+    Args:
+        selection: Tuple of selected Flame objects.
+
+    Yields:
+        Flame PySegment objects that have Text TimelineFX effects.
+    """
+    return (segment
+            for segment in selection
+            if isinstance(segment, flame.PySegment)
+            and _has_text_fx(segment))
+
+
+def _filter_sequences(
+        selection: tuple[object, ...]
+) -> Generator[flame.PySegment, None, None]:
+    """Filter segments from sequences that have Text TimelineFX effects.
+
+    Iterates through all versions, tracks, and segments of the selected
+    sequences.
+
+    Args:
+        selection: Tuple of selected Flame PySequence or PyClip objects.
+
+    Yields:
+        Flame PySegment objects that have Text TimelineFX effects.
+    """
+    return (segment
+            for timeline in selection
+            for version in timeline.versions
+            for track in version.tracks
+            for segment in track.segments
+            if _has_text_fx(segment))
+
+
 def find_replace_segments(selection: tuple[object, ...]) -> FindReplaceInTextFX:
-    """Call the class with a target destination."""
-    FindReplaceInTextFX(selection, target='segments')
+    """Create FindReplaceInTextFX instance for the selected segments.
+
+    Args:
+        selection: Tuple of selected Flame objects (PySegment or
+            PyTransition) provided by the Flame API.
+
+    Returns:
+        FindReplaceInTextFX instance for the selected segments that have Text
+        TimelineFX.
+    """
+    return FindReplaceInTextFX(_filter_segments(selection))
 
 
 def find_replace_sequences(selection: tuple[object, ...]) -> FindReplaceInTextFX:
-    """Call the class with a target destination."""
-    FindReplaceInTextFX(selection, target='sequences')
+    """Create FindReplaceInTextFX instance for segments in the sequences.
+
+    Args:
+        selection: Tuple of selected Flame objects (PySequence or PyClip)
+            provided by the Flame API.
+
+    Returns:
+        FindReplaceInTextFX instance for the segments inside the selected
+        sequences that have Text TimelineFX.
+    """
+    return FindReplaceInTextFX(_filter_sequences(selection))
 
 
-def scope_timeline(selection: tuple[object, ...]) -> bool:
-    """Return True if selection is a sequence."""
-    return all(isinstance(item, flame.PySequence) for item in selection)
+def scope_selection_media_panel(selection: tuple[object, ...]) -> bool:
+    """Return True if selection contains only valid sequence objects.
+
+    Args:
+        selection: Tuple of selected Flame objects to validate.
+
+    Returns:
+        True if all items in selection are PyClip or PySequence objects,
+        False otherwise.
+    """
+    valid_objects = (
+            flame.PyClip,
+            flame.PySequence,
+    )
+
+    return all(isinstance(item, valid_objects) for item in selection)
 
 
-def scope_timeline_segment(selection: tuple[object, ...]) -> bool:
-    """Return bool for whether selection contains only valid objects.
+def scope_selection_timeline(selection: tuple[object, ...]) -> bool:
+    """Return True if selection contains only valid timeline objects.
 
-    PyTransition is included because a shift + left click range selection of
-    segments will include the transitions in between.  Otherwise, the artist
-    will not be presented with the menu item.
+    Args:
+        selection: Tuple of selected Flame objects to validate.
+
+    Returns:
+        True if all items in selection are PyClip, PySegment, or PyTransition
+        objects, False otherwise.
+
+    Note:
+        PyTransition is included because a shift + left click range selection
+        of segments will include the transitions in between. Otherwise, the
+        artist will not be presented with the menu item.
     """
     valid_objects = (
             flame.PyClip,
             flame.PySegment,
-            flame.PyTransition)
+            flame.PyTransition,
+    )
 
     return all(isinstance(item, valid_objects) for item in selection)
 
 
 def get_media_panel_custom_ui_actions() -> list[dict[str, Any]]:
-    """Add right click menu items for the Media Panel."""
-    return [{'name': 'Edit...',
-             'actions': [{'name': 'Find and Replace in Text TimelineFX',
-                          'isVisible': scope_timeline,
-                          'execute': find_replace_sequences,
-                          'minimumVersion': '2025.0.0.0'}]
-            }]
+    """Add right click menu item to Media Panel or Desktop."""
+    menu_name = 'Edit...'
+    action = {
+        'name': 'Find and Replace in Text TimelineFX',
+        'isVisible': scope_selection_media_panel,
+        'execute': find_replace_sequences,
+        'minimumVersion': '2025.0.0.0'
+    }
+    menu = {'name': menu_name, 'actions': [action]}
+    return [menu]
 
 
 def get_timeline_custom_ui_actions() -> list[dict[str, Any]]:
-    """Add right click menu items for the Timeline."""
-    return [{'name': 'Edit...',
-             'actions': [{'name': 'Find and Replace in Text TimelineFX',
-                          'isVisible': scope_timeline_segment,
-                          'execute': find_replace_segments,
-                          'minimumVersion': '2025.0.0.0'}]
-            }]
+    """Add right click menu item to Timeline."""
+    menu_name = 'Edit...'
+    action = {
+        'name': 'Find and Replace in Text TimelineFX',
+        'isVisible': scope_selection_timeline,
+        'execute': find_replace_segments,
+        'minimumVersion': '2025.0.0.0'
+    }
+    menu = {'name': menu_name, 'actions': [action]}
+    return [menu]
