@@ -18,3 +18,8 @@ def test_encode_space() -> None:
 def test_setup_replace() -> None:
     setup = '<Text>84 65 67 79</Text>'
     assert ttg_setup_replace(setup, 'TACO', 'BEAN') == '<Text>66 69 65 78</Text>'
+
+
+def test_setup_replace_empty_find() -> None:
+    setup = '<Setup><Text>84 65 67 79</Text></Setup>'
+    assert ttg_setup_replace(setup, '', 'X') == setup

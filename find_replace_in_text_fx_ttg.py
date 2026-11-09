@@ -30,5 +30,8 @@ def ttg_setup_replace(setup: str, find: str, replace: str) -> str:
 
     Returns:
         The setup with every occurrence of the encoded find text replaced.
+        The setup is returned unchanged if find is empty.
     """
+    if not find:
+        return setup
     return setup.replace(ttg_text_encode(find), ttg_text_encode(replace))

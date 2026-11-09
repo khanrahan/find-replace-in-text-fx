@@ -50,6 +50,7 @@ from typing import Any
 import flame
 from PySide6 import QtWidgets
 
+from find_replace_in_text_fx_pyflame_window_message import PyFlameWindowMessage
 from find_replace_in_text_fx_pyflame_window_progress import PyFlameWindowProgress
 from find_replace_in_text_fx_ttg import ttg_setup_replace
 from find_replace_in_text_fx_window_main import WindowMain
@@ -234,6 +235,14 @@ class FindReplaceInTextFX:
         """Handle OK button press."""
         find = self._windows['main'].find
         replace = self._windows['main'].replace
+
+        if not find:
+            PyFlameWindowMessage.error(
+                'Enter the text to find first.',
+                self._windows['main'],
+                title='Nothing to find'
+            )
+            return
 
         self._windows['main'].close()
 
