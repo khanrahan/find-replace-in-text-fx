@@ -43,6 +43,8 @@ To Install:
 import flame
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from find_replace_in_text_fx_window_main import WindowMain
+
 TITLE = 'Find and Replace in Text TimelineFX'
 VERSION_INFO = (3, 0, 0)
 VERSION = '.'.join([str(num) for num in VERSION_INFO])
@@ -167,49 +169,6 @@ class FlameLabel(QtWidgets.QLabel):
                     font: 14px 'Discreet'}
                 QLabel:disabled {
                     color: rgb(106, 106, 106)}""")
-
-
-class FlameLineEdit(QtWidgets.QLineEdit):
-    """Custom Qt Flame Line Edit Widget v2.1
-
-    Main window should include this: window.setFocusPolicy(QtCore.Qt.StrongFocus)
-
-    text: text show [str]
-    width: (optional) width of widget. default is 150. [int]
-    max_width: (optional) maximum width of widget. default is 2000. [int]
-
-    Usage:
-
-        line_edit = FlameLineEdit('Some text here')
-    """
-
-    def __init__(self, text, width=150, max_width=2000):
-        super().__init__()
-
-        self.setText(text)
-        self.setMinimumHeight(28)
-        self.setMinimumWidth(width)
-        self.setMaximumWidth(max_width)
-        self.setFocusPolicy(QtCore.Qt.StrongFocus)
-        self.setStyleSheet("""
-            QLineEdit {
-                color: rgb(154, 154, 154);
-                background-color: rgb(55, 65, 75);
-                selection-color: rgb(38, 38, 38);
-                selection-background-color: rgb(184, 177, 167);
-                border: 1px solid rgb(55, 65, 75);
-                padding-left: 5px;
-                font: 14px 'Discreet'}
-            QLineEdit:focus {background-color: rgb(73, 86, 99)}
-            QLineEdit:hover {border: 1px solid rgb(90, 90, 90)}
-            QLineEdit:disabled {
-                color: rgb(106, 106, 106);
-                background-color: rgb(55, 55, 55);
-                border: 1px solid rgb(55, 55, 55)}
-            QToolTip {
-                color: rgb(170, 170, 170);
-                background-color: rgb(71, 71, 71);
-                border: none}""")
 
 
 class FlameProgressWindow(QtWidgets.QDialog):
@@ -420,9 +379,6 @@ class FindReplaceInTextFX:
         self.message(TITLE_VERSION)
         self.message(f'Script called from {__file__}')
 
-        self.find = ''
-        self.replace = ''
-
         self.segments = []
 
         if self.target == 'segments':
@@ -432,7 +388,10 @@ class FindReplaceInTextFX:
 
         self.message(f'Found {len(self.segments)} segments with Text TimelineFX...')
 
-        self.main_window()
+        self.window = WindowMain(TITLE_VERSION)
+        self.window.signal_ok.connect(self.on_ok_clicked)
+        self.window.signal_cancel.connect(self.on_cancel_clicked)
+        self.window.show()
 
     @staticmethod
     def get_parent_sequence(child):
@@ -543,102 +502,37 @@ class FindReplaceInTextFX:
         self.find_and_write(TEMP_SETUP, find, replace)
         self.load_text_timeline_fx(segment, TEMP_SETUP)
 
-    def main_window(self):
-        """The only popup window."""
+    def on_ok_clicked(self):
+        """Execute these when OK is pressed."""
+        self.window.close()
 
-        def update_find():
-            """Update object attribute with string from line edit."""
-            self.find = self.find_line_edit.text()
+        self.progress_window = FlameProgressWindow('Progress', len(self.segments))
 
-        def update_replace():
-            """Update object attribute with string from line edit."""
-            self.replace = self.replace_line_edit.text()
-
-        def okay_button():
-            """Execute these when OK is pressed."""
-            self.window.close()
-
-            self.progress_window = FlameProgressWindow('Progress', len(self.segments))
-
-            for segment in self.segments:
-                if self.progress_window.cancelled:
-                    break
-
-                self.progress_window.set_text(
-                        f'Replacing {self.find} with {self.replace} ' +
-                        f'on {segment.name.get_value()} in ' +
-                        f'{self.get_parent_sequence(segment).name.get_value()}')
-
-                self.process_segment(segment, self.find, self.replace)
-
-                self.progress_window.set_progress_value(
-                        self.segments.index(segment) + 1)
-
-            self.progress_window.close()
-
+        for segment in self.segments:
             if self.progress_window.cancelled:
-                self.message('Cancelled!')
-            else:
-                self.message('Done!')
+                break
 
-        self.window = QtWidgets.QWidget()
+            self.progress_window.set_text(
+                    f'Replacing {self.window.find} with {self.window.replace} ' +
+                    f'on {segment.name.get_value()} in ' +
+                    f'{self.get_parent_sequence(segment).name.get_value()}')
 
-        self.window.setMinimumSize(600, 130)
-        self.window.setStyleSheet('background-color: #272727')
-        self.window.setWindowTitle(TITLE_VERSION)
+            self.process_segment(segment, self.window.find, self.window.replace)
 
-        # Mac needs this to close the window
-        self.window.setAttribute(QtCore.Qt.WA_DeleteOnClose)
+            self.progress_window.set_progress_value(
+                    self.segments.index(segment) + 1)
 
-        # FlameLineEdit class needs this
-        self.window.setFocusPolicy(QtCore.Qt.StrongFocus)
+        self.progress_window.close()
 
-        # Center Window
-        resolution = QtGui.QGuiApplication.primaryScreen().screenGeometry()
+        if self.progress_window.cancelled:
+            self.message('Cancelled!')
+        else:
+            self.message('Done!')
 
-        self.window.move(
-                (resolution.width() / 2) - (self.window.frameSize().width() / 2),
-                (resolution.height() / 2) - (self.window.frameSize().height() / 2))
-
-        # Labels
-        self.find_label = FlameLabel('Find', 'normal')
-        self.replace_label = FlameLabel('Replace', 'normal')
-
-        # Line Edits
-        self.find_line_edit = FlameLineEdit('')
-        self.find_line_edit.textChanged.connect(update_find)
-        self.replace_line_edit = FlameLineEdit('')
-        self.replace_line_edit.textChanged.connect(update_replace)
-
-        # Buttons
-        self.ok_btn = FlameButton('Ok', okay_button, button_color='blue')
-        self.cancel_btn = FlameButton('Cancel', self.window.close)
-
-        # Layout
-        self.grid = QtWidgets.QGridLayout()
-        self.grid.setVerticalSpacing(10)
-        self.grid.setHorizontalSpacing(10)
-
-        self.grid.addWidget(self.find_label, 0, 0)
-        self.grid.addWidget(self.find_line_edit, 0, 1)
-        self.grid.addWidget(self.replace_label, 1, 0)
-        self.grid.addWidget(self.replace_line_edit, 1, 1)
-
-        self.hbox = QtWidgets.QHBoxLayout()
-        self.hbox.addStretch(1)
-        self.hbox.addWidget(self.cancel_btn)
-        self.hbox.addWidget(self.ok_btn)
-
-        self.vbox = QtWidgets.QVBoxLayout()
-        self.vbox.setContentsMargins(20, 20, 20, 20)
-        self.vbox.addLayout(self.grid)
-        self.vbox.addSpacing(20)
-        self.vbox.addLayout(self.hbox)
-
-        self.window.setLayout(self.vbox)
-        self.window.show()
-
-        return self.window
+    def on_cancel_clicked(self):
+        """Close the main window."""
+        self.window.close()
+        self.message('Cancelled!')
 
 
 def find_replace_segments(selection):
