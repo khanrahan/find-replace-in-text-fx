@@ -296,7 +296,7 @@ class FindReplaceInTextFX:
 
         segments_changed = 0
 
-        for segment in self._segments:
+        for index, segment in enumerate(self._segments, start=1):
             if self._windows['progress'].cancelled:
                 break
 
@@ -308,8 +308,7 @@ class FindReplaceInTextFX:
             if self._process_segment(segment, find, replace):
                 segments_changed += 1
 
-            self._windows['progress'].set_progress_value(
-                self._segments.index(segment) + 1)
+            self._windows['progress'].set_progress_value(index)
 
         self._windows['progress'].close()
 
