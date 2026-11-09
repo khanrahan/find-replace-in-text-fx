@@ -29,10 +29,11 @@ because Flame loads every `find_replace_in_text_fx*.py` from one folder.
   connects them and reads `find` / `replace`.
 - Widgets: `_pyflame_button`, `_pyflame_colors`, `_pyflame_label`,
   `_pyflame_line_edit`, `_pyflame_window_message`,
-  `_pyflame_window_progress`, plus `_window_mixin` are copies of the
+  `_pyflame_window_mixin`, `_pyflame_window_progress` are copies of the
   pyflame-lib-knhn library (`../pyflame-lib-knhn/`, `master` branch), with
-  only their imports renamed (`pyflame_window_mixin` → `_window_mixin`). Fix
-  them there first, then copy across.
+  only their imports renamed (`pyflame_window_mixin` →
+  `find_replace_in_text_fx_pyflame_window_mixin`). Fix them there first,
+  then copy across.
 
 ## Conventions
 

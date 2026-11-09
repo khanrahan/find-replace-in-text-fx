@@ -11,7 +11,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from find_replace_in_text_fx_pyflame_button import PyFlameButton
 from find_replace_in_text_fx_pyflame_label import PyFlameLabel
 from find_replace_in_text_fx_pyflame_line_edit import PyFlameLineEdit
-from find_replace_in_text_fx_window_mixin import WindowMixin
+from find_replace_in_text_fx_pyflame_window_mixin import WindowMixin
 
 
 class WindowMain(WindowMixin, QtWidgets.QWidget):
