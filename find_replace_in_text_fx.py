@@ -12,33 +12,36 @@ Update Date: 03.06.25
 
 Description:
 
-    This script will find a specified search string within a Text TimelineFX and
-    replace that search term with something else without having to enter the Text
-    editor.
+    This script will find a specified search string within a Text TimelineFX
+    and replace that search term with something else without having to enter
+    the Text editor.
 
-    Works on segments or sequences containing Text TimelineFX.  For sequences, it will
-    find all segments that have Text TimelineFX and perform the find & replace.
+    Works on segments or sequences containing Text TimelineFX.  For sequences,
+    it will find all segments that have Text TimelineFX and perform the find &
+    replace.
 
 Menus:
 
-    Right-click selected segments in a sequence -> Edit... -> Find and Replace in Text
-        TimelineFX
+    Right-click selected segments in a sequence -> Edit... -> Find and Replace
+        in Text TimelineFX
 
-    Right-click selected sequence or sequences -> Edit... -> Find and Replace in Text
-        TimelineFX
+    Right-click selected sequence or sequences -> Edit... -> Find and Replace
+        in Text TimelineFX
 
 To Install:
 
-    For all users, copy this file to:
+    Copy all of the find_replace_in_text_fx*.py files together into the same
+    folder.
+
+    For all users, copy the files to:
     /opt/Autodesk/shared/python/
 
-    For a specific user on Linux, copy this file to:
+    For a specific user on Linux, copy the files to:
     /home/<user_name>/flame/python/
 
-    For a specific user on Mac, copy this file to:
+    For a specific user on Mac, copy the files to:
     /Users/<user_name>/Library/Preferences/Autodesk/flame/python/
-"""
-
+"""  # noqa: D205, D212, D415
 
 from __future__ import annotations
 
@@ -90,7 +93,8 @@ class FindReplaceInTextFX:
         if self._target == 'sequences':
             self._filter_sequences()
 
-        self._message(f'Found {len(self._segments)} segments with Text TimelineFX...')
+        self._message(
+            f'Found {len(self._segments)} segments with Text TimelineFX...')
 
         # Windows
         self._windows = {
@@ -167,8 +171,8 @@ class FindReplaceInTextFX:
     def _remove_timeline_fx(segment: flame.PySegment, effect_type: str) -> None:
         """Remove Timeline FX of specified type from segment.
 
-        You have to remove before you can load a setup.  The setup load will not
-        overwrite.
+        You have to remove before you can load a setup.  The setup load will
+        not overwrite.
         """
         for timeline_fx in segment.effects:
             if timeline_fx.type == effect_type:
@@ -181,12 +185,11 @@ class FindReplaceInTextFX:
         timelineFX on those segments.
         """
         for item in self._selection:
-            if isinstance(item, flame.PySegment):
-                # hidden segments cause crash
-                if not item.hidden.get_value():
-                    for effect in item.effects:
-                        if effect.type == 'Text':
-                            self._segments.append(item)
+            # hidden segments cause crash
+            if isinstance(item, flame.PySegment) and not item.hidden.get_value():
+                for effect in item.effects:
+                    if effect.type == 'Text':
+                        self._segments.append(item)
 
     def _filter_sequences(self) -> None:
         """Keep the segments in the sequences that have Text TimelineFX."""
@@ -209,19 +212,17 @@ class FindReplaceInTextFX:
         """
         ttg_node_file += '.ttg_node'  # append extension
 
-        try:
-            with open(ttg_node_file, newline='') as ttg:  # python3
-                file_data = ttg.read()
-        except TypeError:
-            with open(ttg_node_file, 'rU') as ttg:  # python2.7
-                file_data = ttg.read()
+        with open(ttg_node_file, newline='') as ttg:
+            file_data = ttg.read()
 
         new = ttg_setup_replace(file_data, find, replace)
 
         with open(ttg_node_file, 'w') as ttg:
             ttg.write(new)
 
-    def _process_segment(self, segment: flame.PySegment, find: str, replace: str) -> None:
+    def _process_segment(
+            self, segment: flame.PySegment, find: str, replace: str
+    ) -> None:
         """Find and replace on a single segment object."""
         self._save_text_timeline_fx(segment, TEMP_SETUP)
         self._remove_timeline_fx(segment, 'Text')
@@ -266,27 +267,27 @@ class FindReplaceInTextFX:
         self._message('Cancelled!')
 
 
-def find_replace_segments(selection):
+def find_replace_segments(selection: tuple[object, ...]) -> FindReplaceInTextFX:
     """Call the class with a target destination."""
     FindReplaceInTextFX(selection, target='segments')
 
 
-def find_replace_sequences(selection):
+def find_replace_sequences(selection: tuple[object, ...]) -> FindReplaceInTextFX:
     """Call the class with a target destination."""
     FindReplaceInTextFX(selection, target='sequences')
 
 
-def scope_timeline(selection):
+def scope_timeline(selection: tuple[object, ...]) -> bool:
     """Return True if selection is a sequence."""
     return all(isinstance(item, flame.PySequence) for item in selection)
 
 
-def scope_timeline_segment(selection):
+def scope_timeline_segment(selection: tuple[object, ...]) -> bool:
     """Return bool for whether selection contains only valid objects.
 
-    PyTransition is included because a shift + left click range selection of segments
-    will include the transitions in between.  Otherwise, the artist will not be
-    presented with the menu item.
+    PyTransition is included because a shift + left click range selection of
+    segments will include the transitions in between.  Otherwise, the artist
+    will not be presented with the menu item.
     """
     valid_objects = (
             flame.PyClip,
@@ -296,7 +297,7 @@ def scope_timeline_segment(selection):
     return all(isinstance(item, valid_objects) for item in selection)
 
 
-def get_media_panel_custom_ui_actions():
+def get_media_panel_custom_ui_actions() -> list[dict[str, Any]]:
     """Add right click menu items for the Media Panel."""
     return [{'name': 'Edit...',
              'actions': [{'name': 'Find and Replace in Text TimelineFX',
@@ -306,7 +307,7 @@ def get_media_panel_custom_ui_actions():
             }]
 
 
-def get_timeline_custom_ui_actions():
+def get_timeline_custom_ui_actions() -> list[dict[str, Any]]:
     """Add right click menu items for the Timeline."""
     return [{'name': 'Edit...',
              'actions': [{'name': 'Find and Replace in Text TimelineFX',
