@@ -45,6 +45,8 @@ To Install:
 
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
 from typing import Any
 
 import flame
@@ -60,8 +62,6 @@ VERSION_INFO = (3, 0, 0)
 VERSION = '.'.join([str(num) for num in VERSION_INFO])
 TITLE_VERSION = f'{TITLE} v{VERSION}'
 MESSAGE_PREFIX = '[PYTHON]'
-
-TEMP_SETUP = '/var/tmp/find_and_replace_in_text_timelinefx_temp'
 
 
 class FindReplaceInTextFX:
@@ -232,7 +232,8 @@ class FindReplaceInTextFX:
 
         The new setup is written before the Text TimelineFX is removed, so a
         failure there leaves the segment as it was. A segment the find text
-        is not in is left alone.
+        is not in is left alone. The setup is saved in a temporary folder
+        that is deleted afterwards.
 
         Args:
             segment: Flame PySegment object to process.
@@ -242,17 +243,20 @@ class FindReplaceInTextFX:
         Returns:
             True if the segment was changed, False otherwise.
         """
-        self._save_text_timeline_fx(segment, TEMP_SETUP)
-        new_setup, changed = ttg_setup_replace(
-            self._read_setup(TEMP_SETUP), find, replace)
+        with tempfile.TemporaryDirectory() as folder:
+            setup_path = str(Path(folder) / 'setup')
 
-        if not changed:
-            return False
+            self._save_text_timeline_fx(segment, setup_path)
+            new_setup, changed = ttg_setup_replace(
+                self._read_setup(setup_path), find, replace)
 
-        self._write_setup(TEMP_SETUP, new_setup)
-        self._remove_timeline_fx(segment, 'Text')
-        self._add_timeline_fx(segment, 'Text')
-        self._load_text_timeline_fx(segment, TEMP_SETUP)
+            if not changed:
+                return False
+
+            self._write_setup(setup_path, new_setup)
+            self._remove_timeline_fx(segment, 'Text')
+            self._add_timeline_fx(segment, 'Text')
+            self._load_text_timeline_fx(segment, setup_path)
         return True
 
     def _warn_no_matches(self, find: str) -> None:
