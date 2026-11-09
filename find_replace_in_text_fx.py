@@ -2,13 +2,13 @@
 Script Name: Find and Replace in Text TimelineFX
 Written by: Kieran Hanrahan
 
-Script Version: 3.0.0
+Script Version: 3.0.1
 Flame Version: 2025
 
 URL: http://github.com/khanrahan/find-replace-in-text-fx
 
 Creation Date: 07.21.22
-Update Date: 03.06.25
+Update Date: 12.19.26
 
 Description:
 
@@ -58,7 +58,7 @@ from find_replace_in_text_fx_ttg import ttg_setup_replace
 from find_replace_in_text_fx_window_main import WindowMain
 
 TITLE = 'Find and Replace in Text TimelineFX'
-VERSION_INFO = (3, 0, 0)
+VERSION_INFO = (3, 0, 1)
 VERSION = '.'.join([str(num) for num in VERSION_INFO])
 TITLE_VERSION = f'{TITLE} v{VERSION}'
 MESSAGE_PREFIX = '[PYTHON]'
