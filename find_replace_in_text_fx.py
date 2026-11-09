@@ -51,7 +51,6 @@ from pathlib import Path
 from typing import Any
 
 import flame
-from PySide6 import QtWidgets
 
 from find_replace_in_text_fx_pyflame_window_message import PyFlameWindowMessage
 from find_replace_in_text_fx_pyflame_window_progress import PyFlameWindowProgress
@@ -90,10 +89,12 @@ class FindReplaceInTextFX:
 
         # Windows
         self._windows = {
-            'parent': self._get_flame_parent(),
+            'parent': WindowMain.get_flame_parent(),
             'main': None,
             'progress': None,
         }
+        if self._windows['parent'] is None:
+            self._message('Could not find Flame main window!')
         self._windows['main'] = WindowMain(TITLE_VERSION, self._windows['parent'])
 
         # Window Signals
@@ -111,20 +112,6 @@ class FindReplaceInTextFX:
                 prepended to the message.
         """
         print(' '.join([MESSAGE_PREFIX, string]))
-
-    @staticmethod
-    def _get_flame_parent() -> QtWidgets.QWidget | None:
-        """Get the Flame main window QtWidget for use as parent window.
-
-        Returns:
-            The Flame main window QtWidget if found, otherwise None and prints
-            a warning. QtWidgets accept None as a parent, so this is safe.
-        """
-        for widget in QtWidgets.QApplication.topLevelWidgets():
-            if widget.objectName() == 'CF Main Window':
-                return widget
-        FindReplaceInTextFX._message('Could not find Flame main window!')
-        return None
 
     @staticmethod
     def _get_sequence_parent(child: object) -> object:
