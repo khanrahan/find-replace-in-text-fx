@@ -14,19 +14,25 @@ Find and replace text inside of Text Timeline FX without having to enter the Tex
 
 ## Installation
 
-### Flame 2025 and newer
-To make available to all users on the workstation, copy `apply_text_timeline_fx_to_segments.py` to `/opt/Autodesk/shared/python/`
+Download the latest release from [Github](https://github.com/khanrahan/find-replace-in-text-fx/releases).
 
-For specific users, copy `apply_text_timeline_fx_to_segments.py` to the appropriate path below...
+### Flame 2025 and newer
+Extract the zip and copy the `find-replace-in-text-fx-#.#.#/` folder to the appropriate location below.
+
+To make available to all users on the workstation, copy the folder to `/opt/Autodesk/shared/python/`
+
+For specific users, copy the folder to the appropriate path below...
 |Platform|Path|
 |---|---|
 |Linux|`/home/<user_name>/flame/python/`|
 |Mac|`/Users/<user_name>/Library/Preferences/Autodesk/flame/python/`|
 
-### Flame 2021 up to 2024.2
-To make available to all users on the workstation, copy `apply_text_timeline_fx_to_segments.py` to `/opt/Autodesk/shared/python/`
+**Upgrading from an earlier release?** Delete the old single `find_replace_in_text_fx.py` file from your python folder first.  Otherwise Flame loads both copies and the menu item shows up twice.
 
-For specific users, copy `apply_text_timeline_fx_to_segments.py` to `/opt/Autodesk/user/<user name>/python/`
+### Flame 2021 up to 2024.2
+Use the release for your Flame version from the table above. To make available to all users on the workstation, copy `find_replace_in_text_fx.py` to `/opt/Autodesk/shared/python/`
+
+For specific users, copy `find_replace_in_text_fx.py` to `/opt/Autodesk/user/<user name>/python/`
 
 ### Last Step
 Finally, inside of Flame, go to Flame (fish) menu `->` Python `->` Rescan Python Hooks
