@@ -154,7 +154,7 @@ class WindowMain(WindowMixin, QtWidgets.QWidget):
 
     @property
     def find(self) -> str:
-        """Get or set the current find value.
+        """The current find value. Can be set.
 
         Returns:
             The find string entered in the find line edit field.
@@ -167,7 +167,7 @@ class WindowMain(WindowMixin, QtWidgets.QWidget):
 
     @property
     def replace(self) -> str:
-        """Get or set the current replace value.
+        """The current replace value. Can be set.
 
         Returns:
             The replace string entered in the replace line edit field.
