@@ -2,690 +2,429 @@
 Script Name: Find and Replace in Text TimelineFX
 Written by: Kieran Hanrahan
 
-Script Version: 3.0.0
+Script Version: 3.0.1
 Flame Version: 2025
 
 URL: http://github.com/khanrahan/find-replace-in-text-fx
 
 Creation Date: 07.21.22
-Update Date: 03.06.25
+Update Date: 12.19.26
 
 Description:
 
-    This script will find a specified search string within a Text TimelineFX and
-    replace that search term with something else without having to enter the Text
-    editor.
+    This script will find a specified search string within a Text TimelineFX
+    and replace that search term with something else without having to enter
+    the Text editor.
 
-    Works on segments or sequences containing Text TimelineFX.  For sequences, it will
-    find all segments that have Text TimelineFX and perform the find & replace.
+    Works on segments or sequences containing Text TimelineFX.  For sequences,
+    it will find all segments that have Text TimelineFX and perform the find &
+    replace.
 
 Menus:
 
-    Right-click selected segments in a sequence -> Edit... -> Find and Replace in Text
-        TimelineFX
+    Right-click selected segments in a sequence -> Edit... -> Find and Replace
+        in Text TimelineFX
 
-    Right-click selected sequence or sequences -> Edit... -> Find and Replace in Text
-        TimelineFX
+    Right-click selected sequence or sequences -> Edit... -> Find and Replace
+        in Text TimelineFX
 
 To Install:
 
-    For all users, copy this file to:
+    Copy all of the find_replace_in_text_fx*.py files together into the same
+    folder.
+
+    For all users, copy the files to:
     /opt/Autodesk/shared/python/
 
-    For a specific user on Linux, copy this file to:
+    For a specific user on Linux, copy the files to:
     /home/<user_name>/flame/python/
 
-    For a specific user on Mac, copy this file to:
+    For a specific user on Mac, copy the files to:
     /Users/<user_name>/Library/Preferences/Autodesk/flame/python/
-"""
+"""  # noqa: D205, D212, D415
 
+from __future__ import annotations
+
+import tempfile
+from collections.abc import Generator, Iterable
+from pathlib import Path
+from typing import Any
 
 import flame
-from PySide6 import QtCore, QtGui, QtWidgets
+
+from find_replace_in_text_fx_pyflame_window_message import PyFlameWindowMessage
+from find_replace_in_text_fx_pyflame_window_progress import PyFlameWindowProgress
+from find_replace_in_text_fx_ttg import ttg_setup_replace
+from find_replace_in_text_fx_window_main import WindowMain
 
 TITLE = 'Find and Replace in Text TimelineFX'
-VERSION_INFO = (3, 0, 0)
+VERSION_INFO = (3, 0, 1)
 VERSION = '.'.join([str(num) for num in VERSION_INFO])
 TITLE_VERSION = f'{TITLE} v{VERSION}'
 MESSAGE_PREFIX = '[PYTHON]'
 
-TEMP_SETUP = '/var/tmp/find_and_replace_in_text_timelinefx_temp'
-
-
-class FlameButton(QtWidgets.QPushButton):
-    """Custom Qt Flame Button Widget v2.1
-
-    button_name: button text [str]
-    connect: execute when clicked [function]
-    button_color: (optional) normal, blue [str]
-    button_width: (optional) default is 150 [int]
-    button_max_width: (optional) default is 150 [int]
-
-    Usage:
-
-        button = FlameButton(
-            'Button Name', do_something__when_pressed, button_color='blue')
-    """
-
-    def __init__(self, button_name, connect, button_color='normal', button_width=150,
-                 button_max_width=150):
-        super().__init__()
-
-        self.setText(button_name)
-        self.setMinimumSize(QtCore.QSize(button_width, 28))
-        self.setMaximumSize(QtCore.QSize(button_max_width, 28))
-        self.setFocusPolicy(QtCore.Qt.StrongFocus)
-        self.clicked.connect(connect)
-        if button_color == 'normal':
-            self.setStyleSheet("""
-                QPushButton {
-                    color: rgb(154, 154, 154);
-                    background-color: rgb(58, 58, 58);
-                    border: none;
-                    font: 14px 'Discreet'}
-                QPushButton:hover {
-                    border: 1px solid rgb(90, 90, 90)}
-                QPushButton:pressed {
-                    color: rgb(159, 159, 159);
-                    background-color: rgb(66, 66, 66);
-                    border: 1px solid rgb(90, 90, 90)}
-                QPushButton:disabled {
-                    color: rgb(116, 116, 116);
-                    background-color: rgb(58, 58, 58);
-                    border: none}
-                QToolTip {
-                    color: rgb(170, 170, 170);
-                    background-color: rgb(71, 71, 71);
-                    border: 10px solid rgb(71, 71, 71)}""")
-        elif button_color == 'blue':
-            self.setStyleSheet("""
-                QPushButton {
-                    color: rgb(190, 190, 190);
-                    background-color: rgb(0, 110, 175);
-                    border: none;
-                    font: 12px 'Discreet'}
-                QPushButton:hover {
-                    border: 1px solid rgb(90, 90, 90)}
-                QPushButton:pressed {
-                    color: rgb(159, 159, 159);
-                    border: 1px solid rgb(90, 90, 90)
-                QPushButton:disabled {
-                    color: rgb(116, 116, 116);
-                    background-color: rgb(58, 58, 58);
-                    border: none}
-                QToolTip {
-                    color: rgb(170, 170, 170);
-                    background-color: rgb(71, 71, 71);
-                    border: 10px solid rgb(71, 71, 71)}""")
-
-
-class FlameLabel(QtWidgets.QLabel):
-    """Custom Qt Flame Label Widget v2.1
-
-    label_name:  text displayed [str]
-    label_type:  (optional) select from different styles:
-                 normal, underline, background. default is normal [str]
-    label_width: (optional) default is 150 [int]
-
-    Usage:
-
-        label = FlameLabel('Label Name', 'normal', 300)
-    """
-
-    def __init__(self, label_name, label_type='normal', label_width=150):
-        super().__init__()
-
-        self.setText(label_name)
-        self.setMinimumSize(label_width, 28)
-        self.setMaximumHeight(28)
-        self.setFocusPolicy(QtCore.Qt.NoFocus)
-
-        # Set label stylesheet based on label_type
-
-        if label_type == 'normal':
-            self.setStyleSheet("""
-                QLabel {
-                    color: rgb(154, 154, 154);
-                    font: 14px 'Discreet'}
-                QLabel:disabled {
-                    color: rgb(106, 106, 106)}""")
-        elif label_type == 'underline':
-            self.setAlignment(QtCore.Qt.AlignCenter)
-            self.setStyleSheet("""
-                QLabel {
-                    color: rgb(154, 154, 154);
-                    border-bottom: 1px inset rgb(40, 40, 40);
-                    font: 14px 'Discreet'}
-                QLabel:disabled {
-                    color: rgb(106, 106, 106)}""")
-        elif label_type == 'background':
-            self.setStyleSheet("""
-                QLabel {
-                    color: rgb(154, 154, 154);
-                    background-color: rgb(30, 30, 30);
-                    padding-left: 5px;
-                    font: 14px 'Discreet'}
-                QLabel:disabled {
-                    color: rgb(106, 106, 106)}""")
-
-
-class FlameLineEdit(QtWidgets.QLineEdit):
-    """Custom Qt Flame Line Edit Widget v2.1
-
-    Main window should include this: window.setFocusPolicy(QtCore.Qt.StrongFocus)
-
-    text: text show [str]
-    width: (optional) width of widget. default is 150. [int]
-    max_width: (optional) maximum width of widget. default is 2000. [int]
-
-    Usage:
-
-        line_edit = FlameLineEdit('Some text here')
-    """
-
-    def __init__(self, text, width=150, max_width=2000):
-        super().__init__()
-
-        self.setText(text)
-        self.setMinimumHeight(28)
-        self.setMinimumWidth(width)
-        self.setMaximumWidth(max_width)
-        self.setFocusPolicy(QtCore.Qt.StrongFocus)
-        self.setStyleSheet("""
-            QLineEdit {
-                color: rgb(154, 154, 154);
-                background-color: rgb(55, 65, 75);
-                selection-color: rgb(38, 38, 38);
-                selection-background-color: rgb(184, 177, 167);
-                border: 1px solid rgb(55, 65, 75);
-                padding-left: 5px;
-                font: 14px 'Discreet'}
-            QLineEdit:focus {background-color: rgb(73, 86, 99)}
-            QLineEdit:hover {border: 1px solid rgb(90, 90, 90)}
-            QLineEdit:disabled {
-                color: rgb(106, 106, 106);
-                background-color: rgb(55, 55, 55);
-                border: 1px solid rgb(55, 55, 55)}
-            QToolTip {
-                color: rgb(170, 170, 170);
-                background-color: rgb(71, 71, 71);
-                border: none}""")
-
-
-class FlameProgressWindow(QtWidgets.QDialog):
-    """Custom Qt Flame Progress Window
-
-    FlameProgressWindow(window_title, num_to_do[, text=None, enable_done_button=False,
-                        parent=None])
-
-    window_title: text shown in top left of window ie. Rendering... [str]
-    num_to_do: total number of operations to do [int]
-    text: message to show in window [str]
-    enable_cancel_button: enable cancel button, default is False [bool]
-
-    Usage:
-        To create window:
-
-            self.progress_window = FlameProgressWindow(
-                'Rendering...', 10,
-                text='Rendering: Batch 1 of 5',
-                enable_done_button=True)
-
-        To update progress bar:
-
-            self.progress_window.set_progress_value(number_of_things_done)
-
-        To enable or disable done button - True or False:
-
-            self.progress_window.enable_done_button(True)
-    """
-
-    def __init__(
-            self,
-            window_title,
-            num_to_do,
-            text='',
-            window_bar_color='blue',
-            enable_cancel_button=True,
-            parent=None):
-
-        super().__init__()
-
-        self.cancelled = False
-
-        # Check argument types
-
-        if not isinstance(window_title, str):
-            raise TypeError('FlameProgressWindow: window_title must be a string')
-        if not isinstance(num_to_do, int):
-            raise TypeError('FlameProgressWindow: num_to_do must be an integer')
-        if not isinstance(text, str):
-            raise TypeError('FlameProgressWindow: text must be a string')
-        if not isinstance(enable_cancel_button, bool):
-            raise TypeError('FlameProgressWindow: enable_done_button must be a boolean')
-        if window_bar_color not in ['blue', 'red', 'green', 'yellow', 'gray', 'teal']:
-            raise ValueError('FlameWindow: Window Bar Color must be one of: '
-                             'blue, red, green, yellow, gray, teal.')
-
-        self.window_bar_color = window_bar_color
-
-        # Build window
-
-        # Mac needs this to close the window
-        self.setAttribute(QtCore.Qt.WA_DeleteOnClose)
-
-        self.setWindowFlags(
-                QtCore.Qt.FramelessWindowHint | QtCore.Qt.WindowStaysOnTopHint)
-        self.setMinimumSize(QtCore.QSize(500, 330))
-        self.setMaximumSize(QtCore.QSize(500, 330))
-        self.setStyleSheet('background-color: rgb(36, 36, 36)')
-
-        resolution = QtGui.QGuiApplication.primaryScreen().screenGeometry()
-        self.move((resolution.width() / 2) - (self.frameSize().width() / 2),
-                  (resolution.height() / 2) - (self.frameSize().height() / 2))
-
-        self.setParent(parent)
-
-        self.grid = QtWidgets.QGridLayout()
-
-        self.main_label = FlameLabel(window_title, label_width=500)
-        self.main_label.setStyleSheet('''
-            color: rgb(154, 154, 154);
-            font: 18px "Discreet"''')
-        self.message_text_edit = QtWidgets.QTextEdit('')
-        self.message_text_edit.setDisabled(True)
-        self.message_text_edit.setStyleSheet("""
-            QTextEdit {
-                color: rgb(154, 154, 154);
-                background-color: rgb(36, 36, 36);
-                selection-color: rgb(190, 190, 190);
-                selection-background-color: rgb(36, 36, 36);
-                border: none;
-                padding-left: 20px;
-                padding-right: 20px;
-                font: 12px 'Discreet'}""")
-        self.message_text_edit.setText(text)
-
-        # Progress bar
-
-        self.progress_bar = QtWidgets.QProgressBar()
-        self.progress_bar.setMaximum(num_to_do)
-        self.progress_bar.setMaximumHeight(5)
-        self.progress_bar.setTextVisible(False)
-        self.progress_bar.setStyleSheet("""
-            QProgressBar {
-                color: rgb(154, 154, 154);
-                background-color: rgb(45, 45, 45);
-                font: 14px 'Discreet';
-                border: none}
-            QProgressBar:chunk {
-                background-color: rgb(0, 110, 176)}""")
-
-        self.cancel_button = FlameButton(
-                'Cancel',
-                self.cancel,
-                button_color='normal',
-                button_width=110)
-        self.cancel_button.setEnabled(enable_cancel_button)
-        self.cancel_button.setVisible(enable_cancel_button)
-
-        # Layout
-
-        self.grid.addWidget(self.main_label, 0, 0)
-        self.grid.setRowMinimumHeight(1, 30)
-        self.grid.addWidget(self.message_text_edit, 2, 0, 1, 4)
-        self.grid.addWidget(self.progress_bar, 8, 0, 1, 7)
-        self.grid.setRowMinimumHeight(9, 30)
-        self.grid.addWidget(self.cancel_button, 10, 6)
-        self.grid.setRowMinimumHeight(11, 30)
-
-        self.setLayout(self.grid)
-        self.show()
-
-    def set_text(self, text):
-
-        self.message_text_edit.setText(text)
-
-    def set_progress_value(self, value):
-
-        self.progress_bar.setValue(value)
-        QtWidgets.QApplication.processEvents()
-
-    def enable_cancel_button(self, value):
-
-        if value:
-            self.cancel_button.setEnabled(True)
-        else:
-            self.cancel_button.setEnabled(False)
-
-    def cancel(self):
-
-        self.cancelled = True
-        self.close()
-
-    def paintEvent(self, event):
-
-        painter = QtGui.QPainter(self)
-        if self.window_bar_color == 'blue':
-            bar_color = QtGui.QColor(0, 110, 176)
-        elif self.window_bar_color == 'red':
-            bar_color = QtGui.QColor(200, 29, 29)
-        elif self.window_bar_color == 'green':
-            bar_color = QtGui.QColor(0, 180, 13)
-        elif self.window_bar_color == 'yellow':
-            bar_color = QtGui.QColor(251, 181, 73)
-        elif self.window_bar_color == 'gray':
-            bar_color = QtGui.QColor(71, 71, 71)
-        elif self.window_bar_color == 'teal':
-            bar_color = QtGui.QColor(14, 110, 106)
-
-        # painter.setPen(QtGui.QPen(QtGui.QColor(71, 71, 71), .5, QtCore.Qt.SolidLine))
-        # painter.drawLine(0, 40, 500, 40)
-
-        # Draw line below title that goes from side bar color to grey
-
-        gradient = QtGui.QLinearGradient(0, 0, 500, 40)
-        gradient.setColorAt(1, QtGui.QColor(71, 71, 71))
-        gradient.setColorAt(0, bar_color)
-        painter.setPen(QtGui.QPen(gradient, .5, QtCore.Qt.SolidLine))
-        painter.drawLine(0, 40, 500, 40)
-
-        # Draw bar on left side of window
-
-        painter.setPen(QtGui.QPen(bar_color, 6, QtCore.Qt.SolidLine))
-        painter.drawLine(0, 0, 0, 330)
-
-    def mousePressEvent(self, event):
-
-        self.oldPosition = event.globalPos()
-
-    def mouseMoveEvent(self, event):
-
-        try:
-            delta = QtCore.QPoint(event.globalPos() - self.oldPosition)
-            self.move(self.x() + delta.x(), self.y() + delta.y())
-            self.oldPosition = event.globalPos()
-        except:
-            pass
-
 
 class FindReplaceInTextFX:
-    """Find and replace some text within a Text timelineFX."""
+    """Find and replace text within Text TimelineFX effects.
 
-    def __init__(self, selection, **kwargs):
-        """Initialize!"""
-        self.selection = selection
-        self.target = kwargs['target']
+    Attributes:
+        _segments: The segments with Text TimelineFX.
+        _windows: Dictionary containing references to all GUI windows.
+    """
 
-        self.message(TITLE_VERSION)
-        self.message(f'Script called from {__file__}')
+    def __init__(self, segments: Iterable[flame.PySegment]) -> None:
+        """Initialize FindReplaceInTextFX and show the main window.
 
-        self.find = ''
-        self.replace = ''
+        Args:
+            segments: Iterable of Flame PySegment objects that have Text
+                TimelineFX. It is read once, here.
+        """
+        self._message(TITLE_VERSION)
+        self._message(f'Script called from {__file__}')
 
-        self.segments = []
+        self._segments = list(segments)
 
-        if self.target == 'segments':
-            self.filter_segments()
-        if self.target == 'sequences':
-            self.filter_sequences()
+        self._message(
+            f'Found {len(self._segments)} segments with Text TimelineFX...')
 
-        self.message(f'Found {len(self.segments)} segments with Text TimelineFX...')
+        # Windows
+        self._windows = {
+            'parent': WindowMain.get_flame_parent(),
+            'main': None,
+            'progress': None,
+        }
+        if self._windows['parent'] is None:
+            self._message('Could not find Flame main window!')
+        self._windows['main'] = WindowMain(TITLE_VERSION, self._windows['parent'])
 
-        self.main_window()
+        # Window Signals
+        self._windows['main'].signal_ok.connect(self._on_ok_clicked)
+        self._windows['main'].signal_cancel.connect(self._on_cancel_clicked)
+
+        self._windows['main'].show()
 
     @staticmethod
-    def get_parent_sequence(child):
-        """Returns object of the container sequence for the given flame object."""
-        parents = []
+    def _message(string: str) -> None:
+        """Print message to shell window with prefix.
 
-        while child:
-            if isinstance(child, flame.PySequence):
-                break
+        Args:
+            string: Message string to print. The global MESSAGE_PREFIX is
+                prepended to the message.
+        """
+        print(' '.join([MESSAGE_PREFIX, string]))
+
+    @staticmethod
+    def _get_sequence_parent(child: object) -> object:
+        """Get the sequence or clip containing the Flame object.
+
+        Args:
+            child: Flame object to find the parent sequence for.
+
+        Returns:
+            The parent PySequence or PyClip object.
+        """
+        while not isinstance(child, (flame.PyClip, flame.PySequence)):
             child = child.parent
-            parents.append(child)
-
-        parent_sequence = parents[-1]
-        return parent_sequence
+        return child
 
     @staticmethod
-    def save_text_timeline_fx(segment, setup_path):
+    def _save_text_timeline_fx(segment: flame.PySegment, setup_path: str) -> None:
         """Save out a TTG node setup."""
         for timeline_fx in segment.effects:
             if timeline_fx.type == 'Text':
                 timeline_fx.save_setup(setup_path)
 
     @staticmethod
-    def load_text_timeline_fx(segment, setup_path):
+    def _load_text_timeline_fx(segment: flame.PySegment, setup_path: str) -> None:
         """Load a TTG node setup to segment."""
         for timeline_fx in segment.effects:
             if timeline_fx.type == 'Text':
                 timeline_fx.load_setup(setup_path)
 
     @staticmethod
-    def add_timeline_fx(segment, effect_type):
+    def _add_timeline_fx(segment: flame.PySegment, effect_type: str) -> None:
         """Add Timeline FX of effect_type to segment."""
         segment.create_effect(effect_type)
 
     @staticmethod
-    def remove_timeline_fx(segment, effect_type):
+    def _remove_timeline_fx(segment: flame.PySegment, effect_type: str) -> None:
         """Remove Timeline FX of specified type from segment.
 
-        You have to remove before you can load a setup.  The setup load will not
-        overwrite.
+        You have to remove before you can load a setup.  The setup load will
+        not overwrite.
         """
         for timeline_fx in segment.effects:
             if timeline_fx.type == effect_type:
                 flame.delete(timeline_fx)
 
     @staticmethod
-    def convert_to_ttg_text(string):
-        """Returns TTG style string"""
-        return ' '.join(str(ord(character)) for character in list(string))
+    def _read_setup(setup_path: str) -> str:
+        """Return the contents of a saved TTG node setup.
+
+        Args:
+            setup_path: Path of the setup without the .ttg_node extension.
+        """
+        with open(setup_path + '.ttg_node', newline='') as ttg:
+            return ttg.read()
 
     @staticmethod
-    def message(string):
-        """Print to the shell window."""
-        print(' '.join([MESSAGE_PREFIX, string]))
+    def _write_setup(setup_path: str, setup: str) -> None:
+        """Write the contents of a TTG node setup.
 
-    def filter_segments(self):
-        """Needed to filter the selection results of a segment.
-
-        Flame API returns the segment or segments that are selected AND the timelineFX
-        on those segments.
+        Args:
+            setup_path: Path of the setup without the .ttg_node extension.
+            setup: The new contents of the setup.
         """
-        for item in self.selection:
-            if isinstance(item, flame.PySegment):
-                # hidden segments cause crash
-                if not item.hidden.get_value():
-                    for effect in item.effects:
-                        if effect.type == 'Text':
-                            self.segments.append(item)
+        with open(setup_path + '.ttg_node', 'w', newline='') as ttg:
+            ttg.write(setup)
 
-    def filter_sequences(self):
-        """Filter out just segments that have Text TimelineFX."""
-        for timeline in self.selection:
-            for version in timeline.versions:
-                for track in version.tracks:
-                    for segment in track.segments:
-                        # hidden segments cause crash
-                        if not segment.hidden.get_value():
-                            for effect in segment.effects:
-                                if effect.type == 'Text':
-                                    self.segments.append(segment)
+    def _process_segment(
+            self, segment: flame.PySegment, find: str, replace: str
+    ) -> bool:
+        """Find and replace in the Text TimelineFX on a single segment.
 
-    def find_and_write(self, ttg_node_file, find, replace):
-        """Find strings to replace and write out new file.
+        The new setup is written before the Text TimelineFX is removed, so a
+        failure there leaves the segment as it was. A segment the find text
+        is not in is left alone. The setup is saved in a temporary folder
+        that is deleted afterwards.
 
-        Takes a path to a ttg setup and searches for a string and replaces
-        it.
+        Args:
+            segment: Flame PySegment object to process.
+            find: Text to search for.
+            replace: Text to replace the found text with.
+
+        Returns:
+            True if the segment was changed, False otherwise.
         """
-        ttg_node_file += '.ttg_node'  # append extension
+        with tempfile.TemporaryDirectory() as folder:
+            setup_path = str(Path(folder) / 'setup')
 
-        try:
-            with open(ttg_node_file, newline='') as ttg:  # python3
-                file_data = ttg.read()
-        except TypeError:
-            with open(ttg_node_file, 'rU') as ttg:  # python2.7
-                file_data = ttg.read()
+            self._save_text_timeline_fx(segment, setup_path)
+            new_setup, changed = ttg_setup_replace(
+                self._read_setup(setup_path), find, replace)
 
-        new = file_data.replace(self.convert_to_ttg_text(find),
-                                self.convert_to_ttg_text(replace))
+            if not changed:
+                return False
 
-        with open(ttg_node_file, 'w') as ttg:
-            ttg.write(new)
+            self._write_setup(setup_path, new_setup)
+            self._remove_timeline_fx(segment, 'Text')
+            self._add_timeline_fx(segment, 'Text')
+            self._load_text_timeline_fx(segment, setup_path)
+        return True
 
-    def process_segment(self, segment, find, replace):
-        """Find and replace on a single segment object."""
-        self.save_text_timeline_fx(segment, TEMP_SETUP)
-        self.remove_timeline_fx(segment, 'Text')
-        self.add_timeline_fx(segment, 'Text')
-        self.find_and_write(TEMP_SETUP, find, replace)
-        self.load_text_timeline_fx(segment, TEMP_SETUP)
+    def _warn_no_matches(self, find: str) -> None:
+        """Tell the user the find text was not found.
 
-    def main_window(self):
-        """The only popup window."""
+        Args:
+            find: The text that was searched for.
+        """
+        PyFlameWindowMessage.error(
+            f'"{find}" was not found in any Text TimelineFX '
+            'within the selection.',
+            self._windows['parent'],
+            title='No matches!'
+        )
 
-        def update_find():
-            """Update object attribute with string from line edit."""
-            self.find = self.find_line_edit.text()
+    def _on_ok_clicked(self) -> None:
+        """Handle OK button press."""
+        find = self._windows['main'].find
+        replace = self._windows['main'].replace
 
-        def update_replace():
-            """Update object attribute with string from line edit."""
-            self.replace = self.replace_line_edit.text()
+        if not find:
+            PyFlameWindowMessage.error(
+                'Enter the text to find first.',
+                self._windows['main'],
+                title='Nothing to find'
+            )
+            return
 
-        def okay_button():
-            """Execute these when OK is pressed."""
-            self.window.close()
+        self._windows['main'].close()
 
-            self.progress_window = FlameProgressWindow('Progress', len(self.segments))
+        if not self._segments:
+            self._warn_no_matches(find)
+            return
 
-            for segment in self.segments:
-                if self.progress_window.cancelled:
-                    break
+        self._windows['progress'] = PyFlameWindowProgress(
+            'Progress', len(self._segments))
 
-                self.progress_window.set_text(
-                        f'Replacing {self.find} with {self.replace} ' +
-                        f'on {segment.name.get_value()} in ' +
-                        f'{self.get_parent_sequence(segment).name.get_value()}')
+        segments_changed = 0
 
-                self.process_segment(segment, self.find, self.replace)
+        for index, segment in enumerate(self._segments, start=1):
+            if self._windows['progress'].cancelled:
+                break
 
-                self.progress_window.set_progress_value(
-                        self.segments.index(segment) + 1)
+            self._windows['progress'].set_text(
+                f'Replacing {find} with {replace} '
+                f'on {segment.name.get_value()} in '
+                f'{self._get_sequence_parent(segment).name.get_value()}')
 
-            self.progress_window.close()
+            if self._process_segment(segment, find, replace):
+                segments_changed += 1
 
-            if self.progress_window.cancelled:
-                self.message('Cancelled!')
-            else:
-                self.message('Done!')
+            self._windows['progress'].set_progress_value(index)
 
-        self.window = QtWidgets.QWidget()
+        self._windows['progress'].close()
 
-        self.window.setMinimumSize(600, 130)
-        self.window.setStyleSheet('background-color: #272727')
-        self.window.setWindowTitle(TITLE_VERSION)
+        if self._windows['progress'].cancelled:
+            self._message('Cancelled!')
+            return
 
-        # Mac needs this to close the window
-        self.window.setAttribute(QtCore.Qt.WA_DeleteOnClose)
+        self._message('Done!')
 
-        # FlameLineEdit class needs this
-        self.window.setFocusPolicy(QtCore.Qt.StrongFocus)
+        if segments_changed == 0:
+            self._warn_no_matches(find)
 
-        # Center Window
-        resolution = QtGui.QGuiApplication.primaryScreen().screenGeometry()
-
-        self.window.move(
-                (resolution.width() / 2) - (self.window.frameSize().width() / 2),
-                (resolution.height() / 2) - (self.window.frameSize().height() / 2))
-
-        # Labels
-        self.find_label = FlameLabel('Find', 'normal')
-        self.replace_label = FlameLabel('Replace', 'normal')
-
-        # Line Edits
-        self.find_line_edit = FlameLineEdit('')
-        self.find_line_edit.textChanged.connect(update_find)
-        self.replace_line_edit = FlameLineEdit('')
-        self.replace_line_edit.textChanged.connect(update_replace)
-
-        # Buttons
-        self.ok_btn = FlameButton('Ok', okay_button, button_color='blue')
-        self.cancel_btn = FlameButton('Cancel', self.window.close)
-
-        # Layout
-        self.grid = QtWidgets.QGridLayout()
-        self.grid.setVerticalSpacing(10)
-        self.grid.setHorizontalSpacing(10)
-
-        self.grid.addWidget(self.find_label, 0, 0)
-        self.grid.addWidget(self.find_line_edit, 0, 1)
-        self.grid.addWidget(self.replace_label, 1, 0)
-        self.grid.addWidget(self.replace_line_edit, 1, 1)
-
-        self.hbox = QtWidgets.QHBoxLayout()
-        self.hbox.addStretch(1)
-        self.hbox.addWidget(self.cancel_btn)
-        self.hbox.addWidget(self.ok_btn)
-
-        self.vbox = QtWidgets.QVBoxLayout()
-        self.vbox.setContentsMargins(20, 20, 20, 20)
-        self.vbox.addLayout(self.grid)
-        self.vbox.addSpacing(20)
-        self.vbox.addLayout(self.hbox)
-
-        self.window.setLayout(self.vbox)
-        self.window.show()
-
-        return self.window
+    def _on_cancel_clicked(self) -> None:
+        """Handle Cancel button press."""
+        self._windows['main'].close()
+        self._message('Cancelled!')
 
 
-def find_replace_segments(selection):
-    """Call the class with a target destination."""
-    FindReplaceInTextFX(selection, target='segments')
+def _has_text_fx(segment: flame.PySegment) -> bool:
+    """Return True if the segment is not hidden and has a Text TimelineFX.
+
+    Hidden segments are skipped because they crash Flame.
+    """
+    return (
+        # hidden segments cause crash
+        not segment.hidden.get_value()
+        and any(effect.type == 'Text' for effect in segment.effects)
+    )
 
 
-def find_replace_sequences(selection):
-    """Call the class with a target destination."""
-    FindReplaceInTextFX(selection, target='sequences')
+def _filter_segments(
+        selection: tuple[object, ...]
+) -> Generator[flame.PySegment, None, None]:
+    """Filter segments from selection that have Text TimelineFX effects.
+
+    This is needed because the Flame API returns both the segment objects AND
+    the timelineFX objects when segments are selected.
+
+    Args:
+        selection: Tuple of selected Flame objects.
+
+    Yields:
+        Flame PySegment objects that have Text TimelineFX effects.
+    """
+    return (segment
+            for segment in selection
+            if isinstance(segment, flame.PySegment)
+            and _has_text_fx(segment))
 
 
-def scope_timeline(selection):
-    """Return True if selection is a sequence."""
-    return all(isinstance(item, flame.PySequence) for item in selection)
+def _filter_sequences(
+        selection: tuple[object, ...]
+) -> Generator[flame.PySegment, None, None]:
+    """Filter segments from sequences that have Text TimelineFX effects.
+
+    Iterates through all versions, tracks, and segments of the selected
+    sequences.
+
+    Args:
+        selection: Tuple of selected Flame PySequence or PyClip objects.
+
+    Yields:
+        Flame PySegment objects that have Text TimelineFX effects.
+    """
+    return (segment
+            for timeline in selection
+            for version in timeline.versions
+            for track in version.tracks
+            for segment in track.segments
+            if _has_text_fx(segment))
 
 
-def scope_timeline_segment(selection):
-    """Return bool for whether selection contains only valid objects.
+def find_replace_segments(selection: tuple[object, ...]) -> FindReplaceInTextFX:
+    """Create FindReplaceInTextFX instance for the selected segments.
 
-    PyTransition is included because a shift + left click range selection of segments
-    will include the transitions in between.  Otherwise, the artist will not be
-    presented with the menu item.
+    Args:
+        selection: Tuple of selected Flame objects (PySegment or
+            PyTransition) provided by the Flame API.
+
+    Returns:
+        FindReplaceInTextFX instance for the selected segments that have Text
+        TimelineFX.
+    """
+    return FindReplaceInTextFX(_filter_segments(selection))
+
+
+def find_replace_sequences(selection: tuple[object, ...]) -> FindReplaceInTextFX:
+    """Create FindReplaceInTextFX instance for segments in the sequences.
+
+    Args:
+        selection: Tuple of selected Flame objects (PySequence or PyClip)
+            provided by the Flame API.
+
+    Returns:
+        FindReplaceInTextFX instance for the segments inside the selected
+        sequences that have Text TimelineFX.
+    """
+    return FindReplaceInTextFX(_filter_sequences(selection))
+
+
+def scope_selection_media_panel(selection: tuple[object, ...]) -> bool:
+    """Return True if selection contains only valid sequence objects.
+
+    Args:
+        selection: Tuple of selected Flame objects to validate.
+
+    Returns:
+        True if all items in selection are PyClip or PySequence objects,
+        False otherwise.
     """
     valid_objects = (
             flame.PyClip,
-            flame.PySegment,
-            flame.PyTransition)
+            flame.PySequence,
+    )
 
     return all(isinstance(item, valid_objects) for item in selection)
 
 
-def get_media_panel_custom_ui_actions():
-    """Add right click menu items for the Media Panel."""
-    return [{'name': 'Edit...',
-             'actions': [{'name': 'Find and Replace in Text TimelineFX',
-                          'isVisible': scope_timeline,
-                          'execute': find_replace_sequences,
-                          'minimumVersion': '2025.0.0.0'}]
-            }]
+def scope_selection_timeline(selection: tuple[object, ...]) -> bool:
+    """Return True if selection contains only valid timeline objects.
+
+    Args:
+        selection: Tuple of selected Flame objects to validate.
+
+    Returns:
+        True if all items in selection are PyClip, PySegment, or PyTransition
+        objects, False otherwise.
+
+    Note:
+        PyTransition is included because a shift + left click range selection
+        of segments will include the transitions in between. Otherwise, the
+        artist will not be presented with the menu item.
+    """
+    valid_objects = (
+            flame.PyClip,
+            flame.PySegment,
+            flame.PyTransition,
+    )
+
+    return all(isinstance(item, valid_objects) for item in selection)
 
 
-def get_timeline_custom_ui_actions():
-    """Add right click menu items for the Timeline."""
-    return [{'name': 'Edit...',
-             'actions': [{'name': 'Find and Replace in Text TimelineFX',
-                          'isVisible': scope_timeline_segment,
-                          'execute': find_replace_segments,
-                          'minimumVersion': '2025.0.0.0'}]
-            }]
+def get_media_panel_custom_ui_actions() -> list[dict[str, Any]]:
+    """Add right click menu item to Media Panel or Desktop."""
+    menu_name = 'Edit...'
+    action = {
+        'name': 'Find and Replace in Text TimelineFX',
+        'isVisible': scope_selection_media_panel,
+        'execute': find_replace_sequences,
+        'minimumVersion': '2025.0.0.0'
+    }
+    menu = {'name': menu_name, 'actions': [action]}
+    return [menu]
+
+
+def get_timeline_custom_ui_actions() -> list[dict[str, Any]]:
+    """Add right click menu item to Timeline."""
+    menu_name = 'Edit...'
+    action = {
+        'name': 'Find and Replace in Text TimelineFX',
+        'isVisible': scope_selection_timeline,
+        'execute': find_replace_segments,
+        'minimumVersion': '2025.0.0.0'
+    }
+    menu = {'name': menu_name, 'actions': [action]}
+    return [menu]
